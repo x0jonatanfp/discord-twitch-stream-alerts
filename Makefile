@@ -7,8 +7,9 @@ DEPLOY_USER ?= $(shell id -un)
 DEPLOY_GROUP ?= $(shell id -gn)
 DEPLOY_HOME ?= $(shell getent passwd $(DEPLOY_USER) | cut -d: -f6)
 NODE_BIN ?= $(shell command -v node 2>/dev/null || echo /usr/bin/node)
-# Fichero temporal donde se renderiza la unidad antes de instalarla.
+# Ficheros temporales donde se renderizan las plantillas antes de instalarlas.
 RENDERED_UNIT := /tmp/$(SERVICE).service.render
+RENDERED_TMPFILES := /tmp/$(SERVICE).tmpfiles.render
 
 .PHONY: build check typecheck test install deploy restart status logs
 
@@ -37,7 +38,12 @@ install:
 		deploy/$(SERVICE).service > $(RENDERED_UNIT)
 	sudo install -m 0644 $(RENDERED_UNIT) $(SYSTEMD_UNIT)
 	rm -f $(RENDERED_UNIT)
-	sudo install -m 0644 deploy/$(SERVICE).tmpfiles.conf /etc/tmpfiles.d/$(SERVICE).conf
+	rm -f $(RENDERED_TMPFILES)
+	sed -e 's|@DEPLOY_USER@|$(DEPLOY_USER)|g' \
+		-e 's|@DEPLOY_GROUP@|$(DEPLOY_GROUP)|g' \
+		deploy/$(SERVICE).tmpfiles.conf > $(RENDERED_TMPFILES)
+	sudo install -m 0644 $(RENDERED_TMPFILES) /etc/tmpfiles.d/$(SERVICE).conf
+	rm -f $(RENDERED_TMPFILES)
 	sudo install -m 0644 deploy/$(SERVICE).logrotate.conf /etc/logrotate.d/$(SERVICE)
 	sudo systemd-tmpfiles --create /etc/tmpfiles.d/$(SERVICE).conf
 	sudo systemctl daemon-reload

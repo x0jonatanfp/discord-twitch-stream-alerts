@@ -116,10 +116,10 @@ tests/            Vitest suite with fakes
 
 ## Deploying with systemd
 
-The unit lives in `deploy/announcements.service` and is a template: `make install` replaces `@DEPLOY_USER@`, `@DEPLOY_GROUP@`, `@DEPLOY_HOME@`, `@DEST@` and `@NODE_BIN@` before installing it. By default it uses the user running `make`, `/srv/services/announcements` and the `node` in `PATH`; you can override them with variables:
+The unit lives in `deploy/announcements.service` and is a template: `make install` replaces `@DEPLOY_USER@`, `@DEPLOY_GROUP@`, `@DEPLOY_HOME@`, `@DEST@` and `@NODE_BIN@` before installing it. By default it uses the user running `make`, a service-owned `<DEST>` and the `node` in `PATH`; you can override them with variables:
 
 ```bash
-make install DEPLOY_USER=announcements DEPLOY_GROUP=announcements DEST=/srv/announcements
+make install DEPLOY_USER=announcements DEPLOY_GROUP=announcements DEST=<DEST>
 ```
 
 Installing the service and updating the code are separate steps:
@@ -129,7 +129,7 @@ make install  # creates the destination, installs the unit and the config; does 
 make deploy   # build, production dependencies and code; enables the unit if needed and restarts it
 ```
 
-Before the first `make deploy`, prepare `/srv/services/announcements/.env` with `600` permissions and `config/guilds.json` for production. The deploy does not copy `.env` and keeps the existing guild configuration; `make install` creates that configuration from the local copy only if it does not exist yet. The unit starts through a secrets launcher (`~/.secrets/bin/run srv:announcements`) that loads the destination's `.env`; the application also reads it from its working directory. With `LOG_FILE=/var/log/announcements.log` the bot also writes to that file, which `deploy/announcements.tmpfiles.conf` creates and `deploy/announcements.logrotate.conf` rotates (both installed by `make install`).
+Before the first `make deploy`, prepare `<DEST>/.env` with `600` permissions and `config/guilds.json` for production. The deploy does not copy `.env` and keeps the existing guild configuration; `make install` creates that configuration from the local copy only if it does not exist yet. The unit starts with the `ExecStart` it ships with (a secrets launcher that loads `<DEST>/.env`, or the `.env` next to the executable); the application also reads it from its working directory. With `LOG_FILE=/var/log/announcements.log` the bot also writes to that file, which `deploy/announcements.tmpfiles.conf` creates and `deploy/announcements.logrotate.conf` rotates (both installed by `make install`).
 
 `TWITCH_RECONCILE_INTERVAL_SECONDS` defaults to 60 (valid 15–3600). EventSub supplies normal near-real-time start notifications; Helix polling reconciles after reconnect/startup and recovers events missed while disconnected. State is stored under `data/live-state.json` by default.
 

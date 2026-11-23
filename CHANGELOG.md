@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [1.1.1](https://github.com/x0jonatanfp/discord-twitch-stream-alerts/compare/v1.1.0...v1.1.1) (2026-11-23)
+
+### Bug Fixes
+
+* **deploy:** renderiza el usuario del log en la plantilla de tmpfiles ([8d8e9d9](https://github.com/x0jonatanfp/discord-twitch-stream-alerts/commit/8d8e9d9a794eb0d2706c74506535b633bc43a0f2))
+
 ## 1.1.0 (2026-11-15)
 
 ### Features

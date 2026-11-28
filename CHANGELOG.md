@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [1.1.2](https://github.com/x0jonatanfp/discord-twitch-stream-alerts/compare/v1.1.1...v1.1.2) (2026-11-28)
+
+### Bug Fixes
+
+* **deps:** actualiza undici a 6.29.1 ([3a1f8e7](https://github.com/x0jonatanfp/discord-twitch-stream-alerts/commit/3a1f8e76d77fdd1c706c7a5d6ec325f8f02401aa))
+
 ## [1.1.1](https://github.com/x0jonatanfp/discord-twitch-stream-alerts/compare/v1.1.0...v1.1.1) (2026-11-23)
 
 ### Bug Fixes

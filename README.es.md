@@ -18,7 +18,7 @@ Un bot de Discord en TypeScript que publica un aviso cuando los canales de Twitc
 - Los canales de Twitch compartidos se vigilan una sola vez y se anuncian en todos los servidores que se suscriben a ellos.
 - La barra del embed del aviso es morada (color de Twitch) mientras el directo está en curso y pasa a gris cuando termina (lo detecta el sondeo de reconciliación).
 - El seguimiento de entrega por suscriptor reintenta los envíos fallidos sin duplicar los que ya se completaron.
-- EventSub se reconecta con backoff, los errores transitorios de Helix se reintentan y el arranque está protegido.
+- EventSub se reconecta con backoff, los errores transitorios de Helix se reintentan y el arranque está protegido: si falla el login de Discord, el proceso sale para que el gestor de servicios levante un cliente sano.
 - Permisos mínimos en Discord y sin intents de contenido de mensajes, de miembros ni de presencia.
 
 ## Cómo funciona
@@ -84,7 +84,7 @@ Activa el Modo de desarrollador en Discord y copia los IDs del servidor y del ca
 
 Si un login de Twitch configurado no se puede resolver (la cuenta se renombró o se borró), el bot registra un aviso y sigue vigilando el resto de canales. Actualiza `config/guilds.json` y reinicia para corregirlo.
 
-La presencia del bot coincide con la de `server-status`: `BOT_ACTIVITY_TYPE=Custom`, `BOT_ACTIVITY_NAME=x0void.com` y `BOT_ACTIVITY_STATE=🔗 x0void.com`. Este estado personalizado de texto libre no es un enlace clicable. `BOT_ACTIVITY_URL` solo lo usa una actividad `Streaming` y, en ese caso, debe ser una URL HTTPS de Twitch o YouTube. La presencia se vuelve a aplicar tras los eventos ready/resume de los shards de Discord y en cada ciclo de reconciliación de Twitch.
+La presencia del bot coincide con la de `server-status`: `BOT_ACTIVITY_TYPE=Custom`, `BOT_ACTIVITY_NAME=x0void.com` y `BOT_ACTIVITY_STATE=🔗 x0void.com`. Este estado personalizado de texto libre no es un enlace clicable. `BOT_ACTIVITY_URL` solo lo usa una actividad `Streaming` y, en ese caso, debe ser una URL HTTPS de Twitch o YouTube. La presencia se vuelve a aplicar tras los eventos ready/resume de los shards de Discord y en cada ciclo de reconciliación de Twitch, así que sobrevive a las reconexiones del gateway. Un cliente cuyo login ha fallado no se reutiliza: ya no podría enviar la presencia, así que el proceso sale y systemd lo reinicia.
 
 Los números de espectadores están ocultos en los embeds de aviso por defecto. Define `SHOW_VIEWER_COUNT=true` en `.env` para activarlos; `true` y `false` no distinguen mayúsculas y cualquier otro valor se rechaza durante el arranque.
 

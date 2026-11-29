@@ -191,6 +191,7 @@ function createBotHarness(overrides: Partial<CreateBotDependencies> = {}) {
   const validateChannels = vi.fn(async () => {});
   const refreshPresence = vi.fn();
   const sleep = vi.fn(async (_milliseconds: number) => {});
+  const exit = vi.fn((_code: number) => {});
 
   const dependencies: CreateBotDependencies = {
     config,
@@ -207,6 +208,7 @@ function createBotHarness(overrides: Partial<CreateBotDependencies> = {}) {
     setIntervalFn: interval.setIntervalFn,
     clearIntervalFn: interval.clearIntervalFn,
     sleep,
+    exit,
     ...overrides,
   };
 
@@ -223,6 +225,7 @@ function createBotHarness(overrides: Partial<CreateBotDependencies> = {}) {
     validateChannels,
     refreshPresence,
     sleep,
+    exit,
   };
 }
 
@@ -475,7 +478,7 @@ describe("createBot", () => {
     expect(harness.client.destroyed).toBe(true);
   });
 
-  it("reports Discord login failures and destroys the client", async () => {
+  it("reports Discord login failures, destroys the client and exits", async () => {
     const harness = createBotHarness();
     harness.client.loginError = new Error("invalid token");
     const bot = createBot(harness.dependencies);
@@ -485,6 +488,23 @@ describe("createBot", () => {
     expect(harness.logger.error).toHaveBeenCalledWith(expect.stringContaining("invalid token"));
     expect(process.exitCode).toBe(1);
     expect(harness.client.destroyed).toBe(true);
+    expect(harness.exit).toHaveBeenCalledWith(1);
+  });
+
+  it("does not start the bot when a half-open shard emits ClientReady after a failed login", async () => {
+    const harness = createBotHarness();
+    harness.client.loginError = new Error("Opening handshake has timed out");
+    const bot = createBot(harness.dependencies);
+    await bot.start();
+
+    harness.client.emitReady();
+    await flushAsync();
+
+    expect(harness.validateChannels).not.toHaveBeenCalled();
+    expect(harness.refreshPresence).not.toHaveBeenCalled();
+    expect(harness.eventSub.instances).toHaveLength(0);
+    expect(harness.interval.callbacks).toHaveLength(0);
+    expect(harness.logger.info).not.toHaveBeenCalled();
   });
 
   it("logs Discord client errors and warnings", async () => {

@@ -72,6 +72,7 @@ export interface CreateBotDependencies {
   setIntervalFn?: (callback: () => void, milliseconds: number) => IntervalHandle;
   clearIntervalFn?: (handle: IntervalHandle) => void;
   sleep?: (milliseconds: number) => Promise<void>;
+  exit?: (code: number) => void;
 }
 
 export interface BotRuntime {
@@ -212,12 +213,15 @@ export function createBot(dependencies: CreateBotDependencies): BotRuntime {
   const sleep = dependencies.sleep ?? ((milliseconds: number) => new Promise<void>((resolve) => {
     setTimeout(resolve, milliseconds);
   }));
+  const exit = dependencies.exit ?? ((code: number) => process.exit(code));
 
   let eventSub: EventSubPort | undefined;
   let reconcileTimer: IntervalHandle | undefined;
   let shuttingDown = false;
+  let loginFailed = false;
 
   async function startApplication(): Promise<void> {
+    if (loginFailed) return;
     const user = client.user;
     if (!user) return;
     refreshPresence();
@@ -287,10 +291,17 @@ export function createBot(dependencies: CreateBotDependencies): BotRuntime {
     try {
       await client.login(config.discordToken);
     } catch (error) {
+      // discord.js destroys the client before rejecting the login, but the shard
+      // it was opening can still complete the handshake and keep delivering
+      // gateway events. That leaves a live client with no presence (isReady() is
+      // false forever, so presence is never reapplied) and no REST token, so the
+      // process must exit for systemd to bring up a healthy one.
+      loginFailed = true;
       logger.error(`Discord login failed: ${errorMessage(error)}`);
       process.exitCode = 1;
       await eventSub?.stop();
       await client.destroy();
+      exit(1);
     }
   }
 

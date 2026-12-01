@@ -11,20 +11,16 @@ import type {
 import type { StreamNotifierPort } from "../../domain/ports/stream-notifier.js";
 import type { LoggerPort } from "../../domain/ports/logger.js";
 
-/** Twitch purple, used while the broadcast is live. */
 export const LIVE_EMBED_COLOR = 0x9146ff;
-/** Discord's default embed gray, used once the broadcast has ended. */
 export const ENDED_EMBED_COLOR = 0x4f545c;
 
 const packageJson = JSON.parse(
   readFileSync(new URL("../../../package.json", import.meta.url), "utf8"),
 ) as { version: string };
 
-/** Name of the preview attached to the alert so the image survives later edits. */
 export const THUMBNAIL_FILE_NAME = "preview.jpg";
 const THUMBNAIL_TIMEOUT_MS = 10_000;
 
-/** Twitch needs a while after going live to render the first preview. */
 const PREVIEW_RETRIES = 6;
 const PREVIEW_RETRY_DELAY_MS = 15_000;
 
@@ -33,13 +29,6 @@ type ThumbnailResult =
   | { kind: "pending" }
   | { kind: "failed" };
 
-/**
- * Downloads the live preview so it can be attached to the message. A hotlinked
- * Twitch preview is re-resolved by Discord when the message is edited, and once
- * the channel is offline (or right after going live) Twitch answers with a
- * generic 404 placeholder: the same picture for every broadcast. "pending"
- * means exactly that placeholder; "failed" is any other problem.
- */
 async function downloadThumbnail(
   url: string,
   fetchFn: typeof fetch,
@@ -102,7 +91,6 @@ export function createDiscordStreamNotifier(
         throw new Error(`Configured Discord channel ${channelId} does not belong to guild ${guildId}`);
       }
       const embed = buildStreamEmbed(stream, { showViewerCount: options.showViewerCount });
-      // Without Attach Files the upload would reject the whole alert, so fall back to the URL.
       const user = client.user;
       const canAttach = !user || !("permissionsFor" in channel)
         || (channel.permissionsFor(user)?.has(PermissionFlagsBits.AttachFiles) ?? false);
@@ -114,7 +102,6 @@ export function createDiscordStreamNotifier(
       if (thumbnail) {
         embed.setImage(`attachment://${THUMBNAIL_FILE_NAME}`);
       } else if (preview.kind === "pending") {
-        // Hotlinking now would make Discord cache Twitch's generic placeholder.
         embed.setImage(null);
         logger.warn(`Twitch preview for ${stream.broadcasterLogin} was not ready after ${PREVIEW_RETRIES} retries; posting alert without image`);
       }
@@ -141,12 +128,6 @@ export function createDiscordStreamNotifier(
         logger.warn(`Alert message ${messageId} in channel ${channelId} has no embed to mark as ended`);
         return;
       }
-      // Final edit: only the color changes; no `files` and no `attachments`, so
-      // Discord keeps the preview uploaded when the alert was posted. The image
-      // must be re-referenced as attachment://: resending the signed CDN URL
-      // that Discord returns makes the file appear as a loose attachment next to
-      // the embed. Never re-upload here: replacing files on an edit deletes the
-      // old one and leaves the embed pointing at a 404.
       const ended = { ...embed.toJSON(), color: ENDED_EMBED_COLOR };
       await message.edit({
         embeds: [isPostedPreview(ended.image?.url) ? { ...ended, image: { url: `attachment://${THUMBNAIL_FILE_NAME}` } } : ended],
@@ -156,10 +137,6 @@ export function createDiscordStreamNotifier(
   };
 }
 
-/**
- * Checks every configured channel after Discord is ready. A bad channel ID or
- * missing permission is otherwise only discovered when a streamer goes live.
- */
 export async function validateDiscordChannels(
   client: Client,
   guilds: readonly GuildStreamSettings[],
@@ -200,7 +177,6 @@ export async function validateDiscordChannels(
   }
 }
 
-/** True when the embed image is the preview file uploaded with the alert (a Discord CDN attachment). */
 function isPostedPreview(url: string | undefined): boolean {
   if (!url) return false;
   try {

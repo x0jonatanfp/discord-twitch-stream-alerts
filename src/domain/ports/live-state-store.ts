@@ -2,12 +2,7 @@ import type { StreamAlertMessage } from "../entities/stream.js";
 
 export interface LiveStreamStateEntry {
   streamId: string;
-  /**
-   * Subscriber keys (`guildId:channelId`) that already received this stream's
-   * alert. `"*"` means every subscriber (legacy state format).
-   */
   deliveredTo: string[];
-  /** Alerts posted for this stream, used to dim their embed when it ends. */
   alerts: StreamAlertMessage[];
 }
 

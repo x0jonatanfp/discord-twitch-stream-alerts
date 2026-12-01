@@ -2,12 +2,10 @@ NAME := announcements
 DEST ?= /srv/services/$(NAME)
 SERVICE := $(NAME)
 SYSTEMD_UNIT := /etc/systemd/system/$(SERVICE).service
-# Usuario, grupo y binario del servicio: sobrescribibles al invocar make.
 DEPLOY_USER ?= $(shell id -un)
 DEPLOY_GROUP ?= $(shell id -gn)
 DEPLOY_HOME ?= $(shell getent passwd $(DEPLOY_USER) | cut -d: -f6)
 NODE_BIN ?= $(shell command -v node 2>/dev/null || echo /usr/bin/node)
-# Ficheros temporales donde se renderizan las plantillas antes de instalarlas.
 RENDERED_UNIT := /tmp/$(SERVICE).service.render
 RENDERED_TMPFILES := /tmp/$(SERVICE).tmpfiles.render
 
@@ -24,9 +22,6 @@ typecheck:
 test:
 	pnpm test
 
-# Instalacion inicial: prepara el destino e instala la unidad, tmpfiles y
-# logrotate, pero no la habilita ni la arranca. El deploy la activa cuando ya
-# existe el .env de produccion.
 install:
 	sudo install -d -o $(DEPLOY_USER) -g $(DEPLOY_GROUP) -m 0750 $(DEST) $(DEST)/dist $(DEST)/config
 	rm -f $(RENDERED_UNIT)
@@ -49,8 +44,6 @@ install:
 	sudo systemctl daemon-reload
 	if test ! -f $(DEST)/config/guilds.json; then sudo install -o $(DEPLOY_USER) -g $(DEPLOY_GROUP) -m 0600 config/guilds.json $(DEST)/config/guilds.json; fi
 
-# Solo sincroniza el bundle y manifiestos. Nunca copia el .env.
-# Preserva config/guilds.json y exige secretos de produccion preparados aparte.
 deploy: release build
 	test -f $(DEST)/.env || { echo "falta $(DEST)/.env; prepara los secretos de produccion antes del deploy"; exit 1; }
 	test -f $(DEST)/config/guilds.json || { echo "falta $(DEST)/config/guilds.json; ejecuta make install o prepara la configuracion"; exit 1; }
@@ -72,10 +65,6 @@ status:
 logs:
 	journalctl -u $(SERVICE).service -n 50 -f
 
-# Versión: la calcula commit-and-tag-version a partir de los commits desde la
-# última etiqueta (`!` major, feat minor, fix patch, el resto nada). Escribe
-# la versión y el CHANGELOG.md, commitea `chore(release)` y etiqueta; si no
-# hay feat, fix ni `!` nuevos, no hace nada. Corre antes de desplegar.
 CATV := npx -y commit-and-tag-version@13.3.0
 
 .PHONY: check-clean release

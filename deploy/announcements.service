@@ -1,5 +1,3 @@
-# Plantilla para systemd: make install sustituye los marcadores @...@ por el
-# usuario, grupo, home, destino y binario de Node del entorno.
 [Unit]
 Description=Announcements — alertas de directos de Twitch en Discord
 After=network-online.target
@@ -13,8 +11,6 @@ User=@DEPLOY_USER@
 Group=@DEPLOY_GROUP@
 WorkingDirectory=@DEST@
 Environment=HOME=@DEPLOY_HOME@
-# El lanzador de secretos carga @DEST@/.env (perfil srv:announcements), como el
-# resto de servicios de la maquina.
 ExecStart=@DEPLOY_HOME@/.secrets/bin/run srv:announcements -- @NODE_BIN@ dist/index.js
 Restart=always
 RestartSec=15

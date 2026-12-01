@@ -152,7 +152,6 @@ export class EventSubClient {
       if (broadcasterId && this.currentSessionId) {
         void this.subscribeOne(broadcasterId, this.currentSessionId);
       } else if (this.currentSocket) {
-        // Without the affected broadcaster, reconnect and subscribe to all.
         this.currentSocket.close(4000, "subscription revoked");
       }
       return;

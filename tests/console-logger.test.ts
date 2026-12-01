@@ -59,7 +59,6 @@ describe("createLogger", () => {
     const logFile = join(dir, "announcements.log");
     const logger = createLogger("info", logFile);
     rmSync(dir, { recursive: true, force: true });
-    // El directorio ya no existe: appendFileSync falla y el bot debe seguir.
 
     expect(() => logger.info("lost")).not.toThrow();
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining(`Cannot write log file ${logFile}`));

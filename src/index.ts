@@ -157,7 +157,6 @@ export async function resolveChannelsWithRetry(
   throw lastError;
 }
 
-/** Extra Helix lookups when stream.online arrives before /streams lists the broadcast. */
 const STREAM_DETAILS_RETRIES = 3;
 const STREAM_DETAILS_RETRY_DELAY_MS = 5_000;
 
@@ -254,8 +253,6 @@ export function createBot(dependencies: CreateBotDependencies): BotRuntime {
             broadcasterId: event.broadcaster_user_id,
             broadcasterLogin: event.broadcaster_user_login.toLowerCase(),
             broadcasterName: event.broadcaster_user_name,
-            // stream.online does not carry title/category; use the safe defaults
-            // until a Helix lookup succeeds.
             title: "",
             categoryName: "",
             startedAt: event.started_at,
@@ -291,11 +288,6 @@ export function createBot(dependencies: CreateBotDependencies): BotRuntime {
     try {
       await client.login(config.discordToken);
     } catch (error) {
-      // discord.js destroys the client before rejecting the login, but the shard
-      // it was opening can still complete the handshake and keep delivering
-      // gateway events. That leaves a live client with no presence (isReady() is
-      // false forever, so presence is never reapplied) and no REST token, so the
-      // process must exit for systemd to bring up a healthy one.
       loginFailed = true;
       logger.error(`Discord login failed: ${errorMessage(error)}`);
       process.exitCode = 1;

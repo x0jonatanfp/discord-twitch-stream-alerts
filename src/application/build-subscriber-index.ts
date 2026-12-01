@@ -10,11 +10,6 @@ export interface SubscriberIndex {
   unknownLogins: string[];
 }
 
-/**
- * Maps configured Twitch logins to broadcaster IDs once, at startup. From then
- * on, routing is done by broadcaster ID so a streamer renaming their login does
- * not silently break alerts.
- */
 export function buildSubscriberIndex(
   guilds: readonly GuildStreamSettings[],
   channels: readonly TwitchChannel[],

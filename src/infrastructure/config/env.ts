@@ -21,7 +21,6 @@ export interface AppConfig {
   showViewerCount: boolean;
   twitchUserTokenExpiresAt: number | null;
   logLevel: string;
-  /** Fichero de log además de la consola; `null` = solo consola. */
   logFile: string | null;
   envPath: string;
 }

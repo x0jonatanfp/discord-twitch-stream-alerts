@@ -28,8 +28,6 @@ export function createJsonLiveStateStore(
       try {
         return parseLiveState(JSON.parse(raw));
       } catch (error) {
-        // A corrupt state file must not disable every future alert. Preserve it
-        // for inspection and continue with an empty state.
         const backupPath = `${path}.corrupt-${Date.now()}`;
         try {
           await rename(path, backupPath);
@@ -70,8 +68,6 @@ function parseLiveState(value: unknown): LiveStreamState {
 }
 
 function parseEntry(value: unknown): LiveStreamStateEntry {
-  // Legacy format: { "broadcasterId": "streamId" }. It did not track delivery
-  // per subscriber, so treat it as already delivered everywhere.
   if (typeof value === "string" && value.length > 0) {
     return { streamId: value, deliveredTo: ["*"], alerts: [] };
   }
@@ -95,8 +91,6 @@ function parseEntry(value: unknown): LiveStreamStateEntry {
 }
 
 function parseAlerts(value: unknown): StreamAlertMessage[] {
-  // State written before the ended-alert feature has no alerts array; those
-  // old messages simply cannot be dimmed later.
   if (value === undefined) return [];
   if (!Array.isArray(value)) throw new Error("Invalid live stream state");
 

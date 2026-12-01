@@ -93,11 +93,6 @@ export function createLiveStreamReconciler(dependencies: ReconciliationDependenc
     });
   }
 
-  /**
-   * Marks the alerts of streams that disappeared or were replaced as ended.
-   * The reconciliation poll is the source of truth, so endings are detected
-   * even if the bot missed a stream.offline event or was down.
-   */
   async function endMissingStreams(liveStreams: readonly LiveStream[]): Promise<void> {
     const liveById = new Map(liveStreams.map((stream) => [stream.broadcasterId, stream]));
     const ended = Object.entries(knownLive).filter(([broadcasterId, entry]) => {
@@ -127,8 +122,6 @@ export function createLiveStreamReconciler(dependencies: ReconciliationDependenc
       await dependencies.stateStore.save(knownLive);
       stateDirty = false;
     } catch (error) {
-      // Keep the in-memory state so the next cycle can persist it without
-      // re-sending alerts that already succeeded.
       stateDirty = true;
       throw error;
     }

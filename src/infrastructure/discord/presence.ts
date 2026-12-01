@@ -21,7 +21,6 @@ export function buildBotActivity(config: Pick<AppConfig, "botActivityName" | "bo
   return activity;
 }
 
-/** Reapplies the configured presence after gateway reconnects and when the caller refreshes it. */
 export function attachPersistentPresence(
   client: Client,
   config: Pick<AppConfig, "botActivityName" | "botActivityState" | "botActivityType" | "botActivityUrl">,

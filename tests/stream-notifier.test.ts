@@ -54,7 +54,6 @@ function imageResponse(init: { status?: number; type?: string; url?: string; bod
   return response;
 }
 
-// By default the preview is "not available", so tests never reach the network.
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async () => imageResponse({ type: "text/html" })));
 });
@@ -327,8 +326,6 @@ describe("attached preview", () => {
     await createDiscordStreamNotifier(mock.client, mock.logger).markStreamEnded({
       guildId: "guild-1", channelId: "channel-1", messageId: "message-1",
     });
-    // No `files`/`attachments` (Discord keeps them when omitted). Resending the signed CDN
-    // URL would make the file show up as a loose attachment outside the embed.
     expect(mock.edit).toHaveBeenCalledWith({
       embeds: [{ title: "Hello Stream", color: 0x4f545c, image: { url: `attachment://${THUMBNAIL_FILE_NAME}` } }],
     });

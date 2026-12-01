@@ -35,9 +35,7 @@ export class TwitchApiError extends Error {
 }
 
 export interface TwitchApiOptions {
-  /** Extra attempts after the first one for transient failures (default 2). */
   maxRetries?: number;
-  /** Base delay for the exponential backoff in milliseconds (default 1000). */
   retryDelayMs?: number;
 }
 
@@ -81,8 +79,6 @@ export class TwitchApi implements TwitchStreamsPort {
         };
       }));
     }
-    // Unknown logins are returned to the caller instead of aborting all
-    // monitoring. A renamed or deleted channel must not disable other channels.
     return results;
   }
 
@@ -99,8 +95,6 @@ export class TwitchApi implements TwitchStreamsPort {
         }),
       });
     } catch (error) {
-      // Twitch may still consider the subscription active during a fast
-      // reconnect. Treat the duplicate as success.
       if (error instanceof TwitchApiError && error.status === 409) return;
       throw error;
     }
@@ -157,7 +151,6 @@ export class TwitchApi implements TwitchStreamsPort {
       try {
         response = await execute();
       } catch (error) {
-        // A network failure or timeout is transient: retry before giving up.
         if (attempt >= this.maxRetries) throw error;
         await this.sleepForRetry(attempt, null);
         continue;
@@ -231,11 +224,6 @@ export class TwitchApi implements TwitchStreamsPort {
   }
 }
 
-/**
- * Twitch's live preview URL is the same for every broadcast of a channel, so
- * Discord serves its cached copy from a previous stream. The per-stream query
- * parameter gives Discord a distinct URL without changing the CDN response.
- */
 function withCacheBuster(url: string, streamId: string): string {
   const preview = new URL(url);
   preview.searchParams.set("v", streamId);

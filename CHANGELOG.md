@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [1.2.0](https://github.com/x0jonatanfp/discord-twitch-stream-alerts/compare/v1.1.3...v1.2.0) (2026-12-07)
+
+### Features
+
+* **discord:** refresca la miniatura del aviso mientras el directo sigue vivo ([7ee4829](https://github.com/x0jonatanfp/discord-twitch-stream-alerts/commit/7ee4829220a55e949194b5e0891b02340736b6e6))
+
 ## [1.1.3](https://github.com/x0jonatanfp/discord-twitch-stream-alerts/compare/v1.1.2...v1.1.3) (2026-11-29)
 
 ### Bug Fixes

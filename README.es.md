@@ -17,6 +17,7 @@ Un bot de Discord en TypeScript que publica un aviso cuando los canales de Twitc
 - Un solo bot para muchos servidores de Discord: cada servidor tiene su propio canal de avisos y su propia lista de canales de Twitch.
 - Los canales de Twitch compartidos se vigilan una sola vez y se anuncian en todos los servidores que se suscriben a ellos.
 - La barra del embed del aviso es morada (color de Twitch) mientras el directo está en curso y pasa a gris cuando termina (lo detecta el sondeo de reconciliación).
+- La miniatura del directo se sube con el aviso y se refresca como mucho cada 5 minutos mientras el directo sigue en curso, así que un primer fotograma negro (habitual al emitir desde consola) se sustituye. Las ediciones no notifican a nadie y el aviso cerrado conserva dentro del embed la última miniatura subida.
 - El seguimiento de entrega por suscriptor reintenta los envíos fallidos sin duplicar los que ya se completaron.
 - EventSub se reconecta con backoff, los errores transitorios de Helix se reintentan y el arranque está protegido: si falla el login de Discord, el proceso sale para que el gestor de servicios levante un cliente sano.
 - Permisos mínimos en Discord y sin intents de contenido de mensajes, de miembros ni de presencia.
@@ -43,7 +44,7 @@ Twitch EventSub aporta los eventos `stream.online` casi en tiempo real; el sonde
 ## Configuración de Discord
 
 1. Crea una aplicación y un bot de Discord en el [Portal de desarrolladores](https://discord.com/developers/applications).
-2. Invítalo a cada servidor con el ámbito `bot` y los permisos `View Channels`, `Send Messages`, `Embed Links` y `Read Message History`.
+2. Invítalo a cada servidor con el ámbito `bot` y los permisos `View Channels`, `Send Messages`, `Embed Links`, `Attach Files` y `Read Message History`.
 3. No hace falta el permiso de Administrador, el intent de contenido de mensajes ni el intent de miembros o de presencia.
 4. Copia el token del bot en el `.env` local como `DISCORD_TOKEN`.
 

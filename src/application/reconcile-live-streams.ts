@@ -17,7 +17,10 @@ export interface ReconciliationDependencies {
   notifier: StreamNotifierPort;
   stateStore: LiveStateStorePort;
   logger: LoggerPort;
+  now?: () => number;
 }
+
+const PREVIEW_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
 
 export function createLiveStreamReconciler(dependencies: ReconciliationDependencies) {
   const allBroadcasterIds = [...dependencies.subscribersByBroadcasterId.keys()];
@@ -26,6 +29,9 @@ export function createLiveStreamReconciler(dependencies: ReconciliationDependenc
   let stateDirty = false;
   let reconcileInFlight: Promise<void> | null = null;
   let stateQueue: Promise<void> = Promise.resolve();
+  const previewRefreshedAt = new Map<string, { streamId: string; at: number }>();
+  const now = dependencies.now ?? Date.now;
+
   function enqueueStateChange(task: () => Promise<void>): Promise<void> {
     const operation = stateQueue.then(task);
     stateQueue = operation.then(() => undefined, () => undefined);
@@ -58,6 +64,7 @@ export function createLiveStreamReconciler(dependencies: ReconciliationDependenc
         : { streamId: stream.id, deliveredTo: [], alerts: [] };
 
       await deliverPending(stream, entry, subscribers);
+      await refreshPreviews(stream, entry);
       currentState[stream.broadcasterId] = entry;
     }
 
@@ -100,6 +107,21 @@ export function createLiveStreamReconciler(dependencies: ReconciliationDependenc
       return !current || current.id !== entry.streamId;
     });
     await Promise.all(ended.map(([, entry]) => endStream(entry)));
+  }
+
+  async function refreshPreviews(stream: LiveStream, entry: LiveStreamStateEntry): Promise<void> {
+    if (entry.alerts.length === 0) return;
+    const previous = previewRefreshedAt.get(stream.broadcasterId);
+    const at = now();
+    if (previous?.streamId === stream.id && at - previous.at < PREVIEW_REFRESH_INTERVAL_MS) return;
+    previewRefreshedAt.set(stream.broadcasterId, { streamId: stream.id, at });
+    try {
+      await dependencies.notifier.refreshPreviews({ stream, alerts: entry.alerts });
+    } catch (error) {
+      dependencies.logger.warn(
+        `Could not refresh the preview of Twitch stream ${stream.broadcasterLogin}: ${errorMessage(error)}`,
+      );
+    }
   }
 
   async function endStream(entry: LiveStreamStateEntry): Promise<void> {

@@ -2,9 +2,11 @@ import { readFileSync } from "node:fs";
 import { PermissionFlagsBits } from "discord.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  THUMBNAIL_FILE_NAME,
+  ENDED_EMBED_COLOR,
+  LIVE_EMBED_COLOR,
   buildStreamEmbed,
   createDiscordStreamNotifier,
+  thumbnailFileName,
   validateDiscordChannels,
 } from "../src/infrastructure/discord/stream-notifier.js";
 import type { LiveStream } from "../src/domain/entities/stream.js";
@@ -19,6 +21,9 @@ const stream: LiveStream = {
   title: "Hello Stream", categoryName: "Game", startedAt: "2025-01-02T03:04:05Z", url: "https://www.twitch.tv/streamer",
   thumbnailUrl: "https://images.example/frame.jpg", viewerCount: 1234, profileImageUrl: "https://images.example/avatar.png", isLive: true,
 };
+
+const previewBytes = Buffer.from("jpeg-bytes");
+const previewFileName = thumbnailFileName(previewBytes);
 
 function mockClient() {
   const send = vi.fn(async (_payload: unknown) => ({ id: "message-1" }));
@@ -185,7 +190,7 @@ describe("createDiscordStreamNotifier", () => {
       channelId: "channel-1",
       messageId: "message-1",
     });
-    expect(mock.fetchMessage).toHaveBeenCalledWith("message-1");
+    expect(mock.fetchMessage).toHaveBeenCalledWith({ message: "message-1", force: true });
     expect(mock.edit).toHaveBeenCalledWith({
       embeds: [{ title: "Hello Stream", color: 0x4f545c, footer: { text: footerText } }],
     });
@@ -255,9 +260,9 @@ describe("attached preview", () => {
     const mock = await notifyWith(vi.fn(async () => imageResponse()) as never);
     const payload = mock.send.mock.calls[0]?.[0] as Payload;
     expect(payload.files).toHaveLength(1);
-    expect(payload.files?.[0]?.name).toBe(THUMBNAIL_FILE_NAME);
+    expect(payload.files?.[0]?.name).toBe(previewFileName);
     expect(payload.files?.[0]?.attachment.toString()).toBe("jpeg-bytes");
-    expect(payload.embeds[0]?.toJSON().image).toEqual({ url: `attachment://${THUMBNAIL_FILE_NAME}` });
+    expect(payload.embeds[0]?.toJSON().image).toEqual({ url: `attachment://${previewFileName}` });
   });
 
   it.each([
@@ -283,7 +288,7 @@ describe("attached preview", () => {
     expect(fetchFn).toHaveBeenCalledTimes(3);
     expect(sleep).toHaveBeenCalledTimes(2);
     expect(payload.files?.[0]?.attachment.toString()).toBe("jpeg-bytes");
-    expect(payload.embeds[0]?.toJSON().image).toEqual({ url: `attachment://${THUMBNAIL_FILE_NAME}` });
+    expect(payload.embeds[0]?.toJSON().image).toEqual({ url: `attachment://${previewFileName}` });
   });
 
   it("posts without any image when the preview never leaves the placeholder", async () => {
@@ -327,7 +332,7 @@ describe("attached preview", () => {
       guildId: "guild-1", channelId: "channel-1", messageId: "message-1",
     });
     expect(mock.edit).toHaveBeenCalledWith({
-      embeds: [{ title: "Hello Stream", color: 0x4f545c, image: { url: `attachment://${THUMBNAIL_FILE_NAME}` } }],
+      embeds: [{ title: "Hello Stream", color: 0x4f545c, image: { url: "attachment://preview.jpg" } }],
     });
   });
 
@@ -357,5 +362,136 @@ describe("attached preview", () => {
     await validateDiscordChannels(client, [{ guildId: "guild-1", alertChannelId: "c", twitchChannels: ["s"] }], log);
     expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("Attach Files"));
     expect(log.error).not.toHaveBeenCalled();
+  });
+});
+
+describe("preview refresh", () => {
+  const alert = { guildId: "guild-1", channelId: "channel-1", messageId: "message-1" };
+  const otherAlert = { guildId: "guild-1", channelId: "channel-2", messageId: "message-2" };
+  const cdnUrl = (name: string) => `https://cdn.discordapp.com/attachments/1/2/${name}?ex=1&is=2&hm=3`;
+
+  function refreshFixture(options: { imageUrl?: string; permissions?: boolean; failingChannels?: string[] } = {}) {
+    const patch = vi.fn(async (_route: string, _options: unknown) => undefined);
+    const fetchMessage = vi.fn(async (_messageId: string, _options?: unknown) => ({
+      embeds: [{
+        toJSON: () => ({
+          title: "Hello Stream",
+          color: LIVE_EMBED_COLOR,
+          ...(options.imageUrl ? { image: { url: options.imageUrl } } : {}),
+        }),
+      }],
+    }));
+    const fetchChannel = vi.fn(async (channelId: string) => {
+      if (options.failingChannels?.includes(channelId)) throw new Error("Discord 403");
+      return {
+        isTextBased: () => true,
+        channelId,
+        guildId: "guild-1",
+        messages: { fetch: fetchMessage },
+        permissionsFor: () => ({ has: () => options.permissions ?? true }),
+      };
+    });
+    const client = {
+      user: options.permissions === undefined ? null : { id: "bot" },
+      channels: { fetch: fetchChannel },
+      rest: { patch },
+    } as never;
+    const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const fetchFn = vi.fn(async () => imageResponse());
+    return { client, logger, fetchFn, patch, fetchMessage };
+  }
+
+  it("names the attached preview after the hash of its bytes", async () => {
+    const mock = mockClient();
+    const fetchFn = vi.fn(async () => imageResponse());
+    await createDiscordStreamNotifier(mock.client, mock.logger, { fetchFn: fetchFn as never })
+      .notify({ guildId: "guild-1", channelId: "channel-1", stream });
+    const payload = mock.send.mock.calls[0]?.[0] as { files?: Array<{ name: string }> };
+    expect(payload.files?.[0]?.name).toBe(previewFileName);
+    expect(previewFileName).toMatch(/^preview-[0-9a-f]{16}\.jpg$/);
+  });
+
+  it("replaces the embed image with the new upload and declares it as the only attachment", async () => {
+    const f = refreshFixture({ imageUrl: cdnUrl("preview.jpg") });
+
+    await createDiscordStreamNotifier(f.client, f.logger, { fetchFn: f.fetchFn as never })
+      .refreshPreviews({ stream, alerts: [alert] });
+
+    expect(f.fetchFn).toHaveBeenCalledOnce();
+    expect(f.fetchMessage).toHaveBeenCalledWith({ message: "message-1", force: true });
+    expect(f.patch).toHaveBeenCalledWith("/channels/channel-1/messages/message-1", {
+      body: {
+        embeds: [{ title: "Hello Stream", color: LIVE_EMBED_COLOR, image: { url: `attachment://${previewFileName}` } }],
+        attachments: [{ id: 0, filename: previewFileName }],
+      },
+      files: [{ name: previewFileName, data: previewBytes, contentType: "image/jpeg" }],
+    });
+  });
+
+  it("skips the edit when the message already shows that picture", async () => {
+    const f = refreshFixture({ imageUrl: cdnUrl(previewFileName) });
+    await createDiscordStreamNotifier(f.client, f.logger, { fetchFn: f.fetchFn as never })
+      .refreshPreviews({ stream, alerts: [alert] });
+    expect(f.patch).not.toHaveBeenCalled();
+  });
+
+  it("adds the first picture to an alert posted without one", async () => {
+    const f = refreshFixture();
+    await createDiscordStreamNotifier(f.client, f.logger, { fetchFn: f.fetchFn as never })
+      .refreshPreviews({ stream, alerts: [alert] });
+    expect(f.patch).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["the placeholder", "https://static-cdn.jtvnw.net/ttv-static/404_preview-1280x720.jpg"],
+    ["a failed download", null],
+  ])("leaves the alert untouched on %s", async (_name, placeholderUrl) => {
+    const f = refreshFixture({ imageUrl: cdnUrl("preview.jpg") });
+    const fetchFn = placeholderUrl === null
+      ? vi.fn(async () => { throw new Error("timeout"); })
+      : vi.fn(async () => imageResponse({ url: placeholderUrl }));
+
+    await createDiscordStreamNotifier(f.client, f.logger, { fetchFn: fetchFn as never })
+      .refreshPreviews({ stream, alerts: [alert] });
+
+    expect(f.patch).not.toHaveBeenCalled();
+    expect(f.fetchMessage).not.toHaveBeenCalled();
+  });
+
+  it("does not touch the message without Attach Files permission", async () => {
+    const f = refreshFixture({ imageUrl: cdnUrl("preview.jpg"), permissions: false });
+    await createDiscordStreamNotifier(f.client, f.logger, { fetchFn: f.fetchFn as never })
+      .refreshPreviews({ stream, alerts: [alert] });
+    expect(f.patch).not.toHaveBeenCalled();
+    expect(f.logger.warn).toHaveBeenCalledWith(expect.stringContaining("Attach Files"));
+  });
+
+  it("downloads once and still refreshes the other guild when one edit fails", async () => {
+    const f = refreshFixture({ imageUrl: cdnUrl("preview.jpg"), failingChannels: ["channel-2"] });
+    await createDiscordStreamNotifier(f.client, f.logger, { fetchFn: f.fetchFn as never })
+      .refreshPreviews({ stream, alerts: [alert, otherAlert] });
+    expect(f.fetchFn).toHaveBeenCalledOnce();
+    expect(f.patch).toHaveBeenCalledOnce();
+    expect(f.logger.warn).toHaveBeenCalledWith(expect.stringContaining("message-2"));
+  });
+
+  it("closing keeps a hash-named preview inside the embed without loose files", async () => {
+    const mock = mockClient();
+    mock.fetchMessage.mockResolvedValueOnce({
+      embeds: [{ toJSON: () => ({
+        title: "Hello Stream",
+        color: LIVE_EMBED_COLOR,
+        image: { url: cdnUrl(previewFileName) },
+      }) }],
+      edit: mock.edit,
+    } as never);
+
+    await createDiscordStreamNotifier(mock.client, mock.logger).markStreamEnded({
+      guildId: "guild-1", channelId: "channel-1", messageId: "message-1",
+    });
+
+    expect(mock.edit).toHaveBeenCalledWith({
+      embeds: [{ title: "Hello Stream", color: ENDED_EMBED_COLOR, image: { url: `attachment://${previewFileName}` } }],
+    });
   });
 });

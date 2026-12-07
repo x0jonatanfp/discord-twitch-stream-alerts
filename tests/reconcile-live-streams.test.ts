@@ -21,10 +21,11 @@ const channelList: TwitchChannel[] = [
 ];
 const index = buildSubscriberIndex(config.guilds, channelList);
 
-function fixture(options: { saved?: LiveStreamState; live?: LiveStream[] } = {}) {
+function fixture(options: { saved?: LiveStreamState; live?: LiveStream[]; now?: () => number } = {}) {
   let messageCounter = 0;
   const notify = vi.fn(async () => ({ messageId: `message-${++messageCounter}` }));
   const markStreamEnded = vi.fn(async () => undefined);
+  const refreshPreviews = vi.fn(async () => undefined);
   let saved: LiveStreamState = structuredClone(options.saved ?? {});
   const stateStore = {
     load: vi.fn(async () => structuredClone(saved)),
@@ -41,11 +42,12 @@ function fixture(options: { saved?: LiveStreamState; live?: LiveStream[] } = {})
   const reconciler = createLiveStreamReconciler({
     subscribersByBroadcasterId: index.subscribersByBroadcasterId,
     twitch,
-    notifier: { notify, markStreamEnded },
+    notifier: { notify, refreshPreviews, markStreamEnded },
     stateStore,
     logger,
+    now: options.now,
   });
-  return { notify, markStreamEnded, stateStore, twitch, logger, reconciler, get saved() { return saved; } };
+  return { notify, refreshPreviews, markStreamEnded, stateStore, twitch, logger, reconciler, get saved() { return saved; } };
 }
 
 describe("createLiveStreamReconciler", () => {
@@ -261,5 +263,65 @@ describe("createLiveStreamReconciler", () => {
     await f.reconciler.handleOnlineEvent(stream);
     expect(f.markStreamEnded).toHaveBeenCalledWith(previousAlert);
     expect(f.notify).toHaveBeenCalledTimes(2);
+  });
+
+  it("refreshes every alert of a live stream with a single call, at most once every five minutes", async () => {
+    let clock = 1_000_000;
+    const f = fixture({ now: () => clock });
+
+    await f.reconciler.reconcile();
+
+    expect(f.refreshPreviews).toHaveBeenCalledOnce();
+    expect(f.refreshPreviews).toHaveBeenCalledWith({
+      stream,
+      alerts: [
+        { guildId: "guild-a", channelId: "alerts-a", messageId: "message-1" },
+        { guildId: "guild-b", channelId: "alerts-b", messageId: "message-2" },
+      ],
+    });
+
+    clock += 4 * 60 * 1000;
+    await f.reconciler.reconcile();
+    expect(f.refreshPreviews).toHaveBeenCalledOnce();
+
+    clock += 60 * 1000;
+    await f.reconciler.reconcile();
+    expect(f.refreshPreviews).toHaveBeenCalledTimes(2);
+  });
+
+  it("refreshes a new broadcast without waiting for the five minute window", async () => {
+    let clock = 1_000_000;
+    const f = fixture({ now: () => clock });
+    await f.reconciler.reconcile();
+    expect(f.refreshPreviews).toHaveBeenCalledOnce();
+
+    f.twitch.getLiveStreams.mockResolvedValueOnce([{ ...stream, id: "stream-2" }]);
+    await f.reconciler.reconcile();
+
+    expect(f.markStreamEnded).toHaveBeenCalledTimes(2);
+    expect(f.refreshPreviews).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not refresh the preview of a stream that is no longer live", async () => {
+    const alert = { guildId: "guild-a", channelId: "alerts-a", messageId: "message-a" };
+    const f = fixture({
+      saved: { "id-1": { streamId: "stream-1", deliveredTo: ["guild-a:alerts-a"], alerts: [alert] } },
+      live: [],
+    });
+
+    await f.reconciler.reconcile();
+
+    expect(f.markStreamEnded).toHaveBeenCalledOnce();
+    expect(f.refreshPreviews).not.toHaveBeenCalled();
+  });
+
+  it("keeps reconciling when a preview refresh fails", async () => {
+    const f = fixture();
+    f.refreshPreviews.mockRejectedValueOnce(new Error("Discord 500"));
+
+    await expect(f.reconciler.reconcile()).resolves.toBeUndefined();
+
+    expect(f.logger.warn).toHaveBeenCalledWith(expect.stringContaining("Discord 500"));
+    expect(f.saved["id-1"]?.deliveredTo).toEqual(["guild-a:alerts-a", "guild-b:alerts-b"]);
   });
 });
